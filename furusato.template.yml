@@ -1,10 +1,12 @@
+# 令和8年分（2026年1月〜12月の所得と寄附）の税制で計算する
+
 # 給与収入(源泉徴収票の"支払金額")
 salaryIncome: 5000000
 
 # 雑所得
 miscellaneousIncome: 100000
 
-# 事業所得
+# 事業所得（青色申告特別控除を引く前）
 businessIncome: 500000
 
 # 医療費
@@ -13,27 +15,59 @@ medicalExpenses: 150000
 # 社会保険料控除
 socialInsurance: 600000
 
-# 扶養親族数（年齢はその年の12月31日時点。16歳未満は控除の対象外なので数えない）
+# 小規模企業共済等掛金控除（iDeCo など。社会保険料控除に含めたときは書かない）
+smallBusinessMutualAid: 0
+
+# 扶養親族数（合計所得金額が62万円以下の親族。年齢はその年の12月31日時点。16歳未満は控除の対象外なので数えない）
 # 1人をどれか1つの区分だけに数える
 dependentCount: 1                  # 一般（16歳以上19歳未満、23歳以上70歳未満）
 specificDependentCount: 0          # 特定扶養親族（19歳以上23歳未満）
 elderlyDependentCount: 0           # 老人扶養親族（70歳以上、同居老親等を除く）
 cohabitingElderlyParentCount: 0    # 同居老親等（70歳以上で、同居している本人か配偶者の父母・祖父母など）
 
-# 配偶者控除の適用有無
+# 特定親族特別控除
+# 19歳以上23歳未満で、合計所得金額が62万円を超え123万円以下の親族それぞれの合計所得金額
+# 例: [900000, 1100000]
+specificRelativeIncomes: []
+
+# 23歳未満の扶養親族（16歳未満も含む）がいるか
+# 給与収入が850万円を超える人の所得金額調整控除と、所得税の一般生命保険料控除の上限に使う
+hasDependentUnder23: false
+
+# 配偶者控除・配偶者特別控除の適用有無（本人の合計所得金額が1,000万円を超えると適用されない）
 spouseDeduction: true
+spouseIncome: 0         # 配偶者の合計所得金額（62万円を超えると配偶者特別控除になる）
+elderlySpouse: false    # 配偶者が70歳以上（その年の12月31日時点）
+
+# 障害者控除の人数（本人、配偶者、扶養親族。16歳未満の扶養親族も数える）
+# 1人をどれか1つの区分だけに数える
+disabledCount: 0                     # 障害者（特別障害者を除く）
+specialDisabledCount: 0              # 特別障害者（同居特別障害者を除く）
+cohabitingSpecialDisabledCount: 0    # 同居特別障害者（同居している配偶者か扶養親族）
+
+# ひとり親控除・寡婦控除（mother: 母であるひとり親、father: 父であるひとり親、widow: 寡婦、空: なし）
+singleParent: ""
+
+# 勤労学生控除の適用有無
+workingStudent: false
 
 # 地震保険料（控除証明書の「地震保険料の金額」または「証明額」）
 earthquakeInsurance: 0
 
 # 生命保険料（控除証明書の「証明額」または「申告額」）
-# ※新制度（2012年1月1日以降の契約）のみ対応
+# 新制度（2012年1月1日以降の契約）
 lifeInsuranceGeneral: 0    # 一般生命保険料
 lifeInsuranceMedical: 0    # 介護医療保険料
 lifeInsurancePension: 0    # 個人年金保険料
+# 旧制度（2011年12月31日以前の契約）
+oldLifeInsuranceGeneral: 0    # 一般生命保険料
+oldLifeInsurancePension: 0    # 個人年金保険料
 
 # 住宅借入金等特別控除額
 housingLoanDeduction: 0
+# 入居した年（西暦）。住民税から引ける額の上限が変わる。0なら2021年以前とみなす
+# 2022年の入居でも、2021年までの契約で13年間の控除の特例を受ける場合は2021と書く
+housingLoanMoveInYear: 0
 
 # 申告方法
 # electronic or paper or simple

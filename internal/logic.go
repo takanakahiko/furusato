@@ -3,22 +3,29 @@ package furusato
 import "fmt"
 
 const (
-	// residentTaxRate は住民税率.
+	// residentTaxRate は住民税率（10万分率）.
 	// 横浜市: 市民税8% + 県民税2.025%(2% + 水源環境保全税0.025%) = 10.025%.
-	residentTaxRate = 0.10025
+	residentTaxRate = 10_025
 
-	// specialIncomeTaxRateForReconstruction は復興特別所得税率.
-	specialIncomeTaxRateForReconstruction = 0.021
+	// taxRateDenominator は10万分率の分母.
+	taxRateDenominator = 100_000
 
-	// residentTaxBasicDeduction は住民税の基礎控除.
-	residentTaxBasicDeduction = 430_000
+	// furusatoBasicDeductionPercent はふるさと納税の住民税基本分の割合（%）.
+	// 超過課税があっても、地方税法第37条の2・第314条の7により10%.
+	furusatoBasicDeductionPercent = 10
 
-	// residentTaxAdjustmentDeduction は住民税の調整控除.
-	// TODO: 本来は所得に応じて計算が必要.
-	residentTaxAdjustmentDeduction = 2500
+	// furusatoSpecialDeductionLimitPercent はふるさと納税の特例分の上限（調整控除後の住民税所得割額に対する%）.
+	furusatoSpecialDeductionLimitPercent = 20
 
-	// furusatoSpecialDeductionLimitRate はふるさと納税の特例分の上限（住民税所得割額に対する割合）.
-	furusatoSpecialDeductionLimitRate = 0.2
+	// furusatoSelfPayment はふるさと納税の自己負担額.
+	furusatoSelfPayment = 2000
+
+	// basicDeductionDifference は調整控除で使う基礎控除の人的控除額の差.
+	basicDeductionDifference = 50_000
+
+	// basicDeductionBaseline は、所得税の基礎控除がこの額を超える分を、
+	// ふるさと納税の特例分の割合の判定と、住民税の住宅ローン控除の上限で調整するための額.
+	basicDeductionBaseline = 480_000
 )
 
 // taxType は税区分を表す.
@@ -31,27 +38,37 @@ const (
 	residentTaxType
 )
 
-// incomeTaxBasicDeduction は所得税の基礎控除.
-// 令和7年度税制改正により、合計所得金額に応じて段階的に設定.
-// https://www.nta.go.jp/users/gensen/2025kiso/index.htm
+// incomeTaxBasicDeduction は所得税の基礎控除（令和8年分・令和9年分）.
+// https://www.nta.go.jp/users/gensen/2026kiso/index.htm
+// https://www.nta.go.jp/publication/pamph/gensen/2026kaisei.pdf
 func incomeTaxBasicDeduction(totalIncome int) int {
 	switch {
-	case totalIncome <= 1_320_000:
-		return 950_000
-	case totalIncome <= 3_360_000:
-		return 880_000
 	case totalIncome <= 4_890_000:
-		return 680_000
+		return 1_040_000
 	case totalIncome <= 6_550_000:
-		return 630_000
+		return 670_000
 	case totalIncome <= 23_500_000:
-		return 580_000
+		return 620_000
 	case totalIncome <= 24_000_000:
 		return 480_000
 	case totalIncome <= 24_500_000:
 		return 320_000
 	case totalIncome <= 25_000_000:
 		return 160_000
+	default:
+		return 0
+	}
+}
+
+// residentTaxBasicDeduction は住民税の基礎控除（地方税法第34条・第314条の2）.
+func residentTaxBasicDeduction(totalIncome int) int {
+	switch {
+	case totalIncome <= 24_000_000:
+		return 430_000
+	case totalIncome <= 24_500_000:
+		return 290_000
+	case totalIncome <= 25_000_000:
+		return 150_000
 	default:
 		return 0
 	}
@@ -76,31 +93,62 @@ func blueDeduction(method DeclarationMethod, businessIncome int) int {
 		baseDeduction = 0
 	}
 
-	return min(baseDeduction, businessIncome)
+	// 事業所得が赤字のときは控除しない
+	return max(0, min(baseDeduction, businessIncome))
 }
 
-// salaryIncomeDeduction は給与所得控除額.
-// 令和7年度税制改正により、最低保障額が55万円→65万円に引き上げ.
-// https://www.nta.go.jp/users/gensen/2025kiso/index.htm
-func salaryIncomeDeduction(income int) int {
+// salaryIncomeAfterDeduction は給与所得控除後の給与等の金額（令和8年分・令和9年分）.
+// 660万円未満は所得税法別表第五により、収入を4,000円単位に切り捨てて計算する.
+// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1410.htm
+func salaryIncomeAfterDeduction(income int) int {
+	truncated := income / 4000 * 4000
+
 	switch {
-	case income <= 1_900_000:
-		return 650_000
-	case income <= 3_600_000:
-		return income*3/10 + 80_000
-	case income <= 6_600_000:
-		return income*2/10 + 440_000
+	case income < 741_000:
+		return 0
+	case income < 2_191_000:
+		return income - 740_000
+	case income < 2_193_000:
+		return 1_451_000
+	case income < 2_196_000:
+		return 1_453_000
+	case income < 2_200_000:
+		return 1_456_000
+	case income < 3_600_000:
+		return truncated*7/10 - 80_000
+	case income < 6_600_000:
+		return truncated*8/10 - 440_000
 	case income <= 8_500_000:
-		return income/10 + 1_100_000
+		return income*9/10 - 1_100_000
 	default:
-		return 1_950_000
+		return income - 1_950_000
 	}
 }
 
-// totalIncome は総所得(給与所得控除済み).
+// hasDependentUnder23 は23歳未満の扶養親族がいるかどうか.
+func hasDependentUnder23(input TaxCalculationInput) bool {
+	return input.HasDependentUnder23 || input.SpecificDependentCount > 0
+}
+
+// salaryIncomeAdjustment は子ども・特別障害者等を有する者等の所得金額調整控除.
+// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1411.htm
+func salaryIncomeAdjustment(input TaxCalculationInput) int {
+	hasSpecialDisabled := input.SpecialDisabledCount > 0 || input.CohabitingSpecialDisabledCount > 0
+
+	if !hasDependentUnder23(input) && !hasSpecialDisabled {
+		return 0
+	}
+
+	return divideRoundingUp(max(0, min(input.SalaryIncome, 10_000_000)-8_500_000), 10)
+}
+
+// totalIncome は合計所得金額.
+// 給与所得控除、所得金額調整控除、青色申告特別控除を引いた後の額.
 func totalIncome(input TaxCalculationInput) int {
-	return input.SalaryIncome - salaryIncomeDeduction(input.SalaryIncome) +
-		input.MiscellaneousIncome + input.BusinessIncome
+	businessIncome := input.BusinessIncome - blueDeduction(input.DeclarationMethod, input.BusinessIncome)
+
+	return salaryIncomeAfterDeduction(input.SalaryIncome) - salaryIncomeAdjustment(input) +
+		input.MiscellaneousIncome + businessIncome
 }
 
 // earthquakeInsuranceDeduction は地震保険料控除額.
@@ -124,115 +172,85 @@ func earthquakeInsuranceDeduction(input TaxCalculationInput, taxType taxType) in
 	return min(deduction, maxDeduction)
 }
 
-// lifeInsuranceDeductionForIncomeTax は所得税の生命保険料控除額（新制度）.
-// 〜20,000円: 全額
-// 20,001〜40,000円: 支払額×1/2 + 10,000円
-// 40,001〜80,000円: 支払額×1/4 + 20,000円
-// 80,001円〜: 一律40,000円.
-func lifeInsuranceDeductionForIncomeTax(premium int) int {
+// lifeInsuranceBracket は生命保険料控除の1区分の控除額.
+// 保険料のうち full までは全額、full から half までは1/2、half から quarter までは1/4を足した額になる.
+// 1円未満の端数は切り上げる.
+// https://www.nta.go.jp/taxes/tetsuzuki/shinsei/annai/gensen/pdf/2026bun_04.pdf
+func lifeInsuranceBracket(premium, full, half, quarter int) int {
 	switch {
-	case premium <= 20_000:
+	case premium <= full:
 		return premium
-	case premium <= 40_000:
-		return premium/2 + 10_000
-	case premium <= 80_000:
-		return premium/4 + 20_000
+	case premium <= half:
+		return full + divideRoundingUp(premium-full, 2)
 	default:
-		return 40_000
+		return full + (half-full)/2 + divideRoundingUp(min(premium, quarter)-half, 4)
 	}
 }
 
-// lifeInsuranceDeductionForResidentTax は住民税の生命保険料控除額（新制度）.
-// 〜12,000円: 全額
-// 12,001〜32,000円: 支払額×1/2 + 6,000円
-// 32,001〜56,000円: 支払額×1/4 + 14,000円
-// 56,001円〜: 一律28,000円.
-func lifeInsuranceDeductionForResidentTax(premium int) int {
-	switch {
-	case premium <= 12_000:
-		return premium
-	case premium <= 32_000:
-		return premium/2 + 6_000
-	case premium <= 56_000:
-		return premium/4 + 14_000
-	default:
-		return 28_000
+// newLifeInsuranceDeduction は新制度（2012年1月1日以降の契約）の1区分の控除額.
+func newLifeInsuranceDeduction(premium int, taxType taxType) int {
+	if taxType == residentTaxType {
+		return lifeInsuranceBracket(premium, 12_000, 32_000, 56_000)
 	}
+
+	return lifeInsuranceBracket(premium, 20_000, 40_000, 80_000)
 }
 
-// lifeInsuranceDeductionPerCategory は生命保険料控除の各区分の控除額.
-// 新制度（2012年1月1日以降の契約）の計算式を使用.
-// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm
-func lifeInsuranceDeductionPerCategory(premium int, taxType taxType) int {
-	switch taxType {
-	case incomeTaxType:
-		return lifeInsuranceDeductionForIncomeTax(premium)
-	case residentTaxType:
-		return lifeInsuranceDeductionForResidentTax(premium)
-	default:
-		return 0
+// oldLifeInsuranceDeduction は旧制度（2011年12月31日以前の契約）の1区分の控除額.
+func oldLifeInsuranceDeduction(premium int, taxType taxType) int {
+	if taxType == residentTaxType {
+		return lifeInsuranceBracket(premium, 15_000, 40_000, 70_000)
 	}
+
+	return lifeInsuranceBracket(premium, 25_000, 50_000, 100_000)
 }
 
 // lifeInsuranceDeduction は生命保険料控除の合計額.
-// 一般生命保険料、介護医療保険料、個人年金保険料の3区分の合計.
-// 所得税: 各区分上限40,000円、合計上限120,000円
-// 住民税: 各区分上限28,000円、合計上限70,000円
+// 所得税: 各区分上限40,000円（旧制度だけなら50,000円）、合計上限120,000円
+// 住民税: 各区分上限28,000円（旧制度だけなら35,000円）、合計上限70,000円
+// 令和8年分・令和9年分の所得税は、23歳未満の扶養親族がいれば一般生命保険料（新制度）の上限が60,000円になる.
 // https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1140.htm
 func lifeInsuranceDeduction(input TaxCalculationInput, taxType taxType) int {
-	generalDeduction := lifeInsuranceDeductionPerCategory(input.LifeInsuranceGeneral, taxType)
-	medicalDeduction := lifeInsuranceDeductionPerCategory(input.LifeInsuranceMedical, taxType)
-	pensionDeduction := lifeInsuranceDeductionPerCategory(input.LifeInsurancePension, taxType)
-
-	total := generalDeduction + medicalDeduction + pensionDeduction
-
-	// 合計上限額
-	var maxTotal int
-
-	switch taxType {
-	case incomeTaxType:
-		maxTotal = 120_000
-	case residentTaxType:
-		maxTotal = 70_000
-	default:
-		return 0
+	categoryLimit, totalLimit := 40_000, 120_000
+	if taxType == residentTaxType {
+		categoryLimit, totalLimit = 28_000, 70_000
 	}
 
-	return min(total, maxTotal)
+	// 新制度と旧制度の両方がある区分は、合計（上限あり）と旧制度だけの額の大きいほう
+	combine := func(newDeduction, oldDeduction, limit int) int {
+		return max(oldDeduction, min(newDeduction+oldDeduction, limit))
+	}
+
+	generalLimit := categoryLimit
+	newGeneral := newLifeInsuranceDeduction(input.LifeInsuranceGeneral, taxType)
+
+	if taxType == incomeTaxType && hasDependentUnder23(input) {
+		generalLimit = 60_000
+		newGeneral = lifeInsuranceBracket(input.LifeInsuranceGeneral, 30_000, 60_000, 120_000)
+	}
+
+	general := combine(newGeneral, oldLifeInsuranceDeduction(input.OldLifeInsuranceGeneral, taxType), generalLimit)
+	medical := newLifeInsuranceDeduction(input.LifeInsuranceMedical, taxType)
+	pension := combine(
+		newLifeInsuranceDeduction(input.LifeInsurancePension, taxType),
+		oldLifeInsuranceDeduction(input.OldLifeInsurancePension, taxType),
+		categoryLimit,
+	)
+
+	return min(general+medical+pension, totalLimit)
 }
 
-// medicalDeduction は医療費控除.
+// medicalDeduction は医療費控除（上限200万円）.
+// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1120.htm
 func medicalDeduction(input TaxCalculationInput) int {
 	// 医療費控除
 	totalIncome := totalIncome(input)
 
 	// 医療費控除のしきい値（所得の5%または10万円のいずれか低い方）
-	threshold := min(totalIncome*5/100, 100_000)
+	threshold := min(max(0, totalIncome)*5/100, 100_000)
 
 	// 医療費控除
-	return max(0, input.MedicalExpenses-threshold)
-}
-
-// dependentDeduction は扶養控除額.
-// 所得税: 一般38万円、特定63万円、老人48万円、同居老親等58万円
-// 住民税: 一般33万円、特定45万円、老人38万円、同居老親等45万円
-// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1180.htm
-//
-// https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/zeikin/y-shizei/kojin-shiminzei-kenminzei/kojin-shiminzei-shosai/shotokukoujoR8.html
-//
-//nolint:lll // URLが長いため
-func dependentDeduction(input TaxCalculationInput, taxType taxType) int {
-	if taxType == residentTaxType {
-		return input.DependentCount*330_000 +
-			input.SpecificDependentCount*450_000 +
-			input.ElderlyDependentCount*380_000 +
-			input.CohabitingElderlyParentCount*450_000
-	}
-
-	return input.DependentCount*380_000 +
-		input.SpecificDependentCount*630_000 +
-		input.ElderlyDependentCount*480_000 +
-		input.CohabitingElderlyParentCount*580_000
+	return min(max(0, input.MedicalExpenses-threshold), 2_000_000)
 }
 
 // TaxableIncomeForIncomeTax は所得税にかかる課税所得.
@@ -245,110 +263,82 @@ func (input TaxCalculationInput) TaxableIncomeForResidentTax() int {
 	return taxableIncome(input, residentTaxType)
 }
 
-// taxableIncome は課税所得.
+// taxableIncome は課税所得（1,000円未満の切り捨て前）.
 func taxableIncome(input TaxCalculationInput, taxType taxType) int {
+	totalIncome := totalIncome(input)
+
 	// 基礎控除
-	var basicDeduction int
-	if taxType == incomeTaxType {
-		basicDeduction = incomeTaxBasicDeduction(totalIncome(input))
-	} else {
-		basicDeduction = residentTaxBasicDeduction
+	basicDeduction := incomeTaxBasicDeduction(totalIncome)
+	if taxType == residentTaxType {
+		basicDeduction = residentTaxBasicDeduction(totalIncome)
 	}
 
-	// 医療費控除
-	medicalDeduction := medicalDeduction(input)
-
-	// 申告特別控除
-	blueDeduction := blueDeduction(input.DeclarationMethod, input.BusinessIncome)
-
-	// 扶養控除
-	dependentDeduction := dependentDeduction(input, taxType)
-
-	// 配偶者控除
-	spouseDeduction := 0
-
-	if input.SpouseDeduction {
-		// 一般の控除対象配偶者で、本人の合計所得金額が900万円以下の場合の額
-		if taxType == residentTaxType {
-			spouseDeduction = 330_000
-		} else {
-			spouseDeduction = 380_000
-		}
-	}
-
-	// 地震保険料控除
-	earthquakeDeduction := earthquakeInsuranceDeduction(input, taxType)
-
-	// 生命保険料控除
-	lifeInsuranceDeduction := lifeInsuranceDeduction(input, taxType)
-
-	// 課税所得
-	taxableIncome := totalIncome(input) - medicalDeduction -
-		blueDeduction - input.SocialInsurance - dependentDeduction - spouseDeduction -
-		earthquakeDeduction - lifeInsuranceDeduction - basicDeduction
+	taxableIncome := totalIncome - basicDeduction -
+		personalDeductions(input).amount(taxType) -
+		medicalDeduction(input) -
+		input.SocialInsurance -
+		input.SmallBusinessMutualAid -
+		earthquakeInsuranceDeduction(input, taxType) -
+		lifeInsuranceDeduction(input, taxType)
 
 	return max(0, taxableIncome)
 }
 
-// incomeTaxRateWithReconstruction は復興特別所得税を含む所得税率.
-func incomeTaxRateWithReconstruction(input TaxCalculationInput) float64 {
-	rate, _ := calculateIncomeTaxRate(input)
-
-	return rate * (1 + specialIncomeTaxRateForReconstruction)
+// incomeTaxRate は所得税率（%）と控除額（復興特別所得税を含まない）.
+// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2260.htm
+func incomeTaxRate(taxableIncome int) (int, int) {
+	switch {
+	case taxableIncome < 1_950_000:
+		return 5, 0
+	case taxableIncome < 3_300_000:
+		return 10, 97_500
+	case taxableIncome < 6_950_000:
+		return 20, 427_500
+	case taxableIncome < 9_000_000:
+		return 23, 636_000
+	case taxableIncome < 18_000_000:
+		return 33, 1_536_000
+	case taxableIncome < 40_000_000:
+		return 40, 2_796_000
+	default:
+		return 45, 4_796_000
+	}
 }
 
-// calculateIncomeTaxRate は所得税率と控除額(所得税には復興特別所得税を含まない).
-// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2260.htm
-func calculateIncomeTaxRate(input TaxCalculationInput) (float64, int) {
-	taxableIncome := taxableIncome(input, incomeTaxType)
+// incomeTaxBase は、ふるさと納税の寄附金控除を引いて1,000円未満を切り捨てた、所得税の課税所得金額.
+func incomeTaxBase(input TaxCalculationInput) int {
+	// ふるさと納税は税からではなく課税所得から控除する。対象は総所得金額等の40%まで
+	// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1150.htm
+	donation := min(input.furusatoAmount, max(0, totalIncome(input))*40/100)
+	donationDeduction := max(0, donation-furusatoSelfPayment)
 
-	switch {
-	case taxableIncome <= 1_949_000:
-		return 0.05, 0
-	case taxableIncome <= 3_299_999:
-		return 0.10, 97_500
-	case taxableIncome <= 6_949_999:
-		return 0.20, 427_500
-	case taxableIncome <= 8_999_999:
-		return 0.23, 636_000
-	case taxableIncome <= 17_999_999:
-		return 0.33, 1_536_000
-	case taxableIncome <= 39_999_999:
-		return 0.40, 2_796_000
-	default:
-		return 0.45, 4_796_000
-	}
+	// 課税所得金額を1000円未満の端数切り捨て
+	// https://www.nta.go.jp/publication/pamph/koho/kurashi/html/02_1.htm
+	return truncateTo1000(max(0, taxableIncome(input, incomeTaxType)-donationDeduction))
+}
+
+// incomeTaxBeforeCredit は、住宅ローン控除と復興特別所得税を計算する前の所得税額.
+func incomeTaxBeforeCredit(input TaxCalculationInput) int {
+	base := incomeTaxBase(input)
+	// 税率は寄附金控除を引いた後の課税所得金額で決まる
+	rate, deduction := incomeTaxRate(base)
+
+	return base*rate/100 - deduction
 }
 
 // IncomeTax は所得税(復興特別所得税を含む).
 // applyHousingLoanDeduction が true の場合、住宅ローン控除を適用する.
 func (input TaxCalculationInput) IncomeTax(applyHousingLoanDeduction bool) int {
-	// 課税所得
-	taxableIncome := taxableIncome(input, incomeTaxType)
-
-	// ふるさと納税の控除
-	// 所得税からの控除をする場合は税から控除するのではなく、課税所得から控除する（後の短数切り捨てに巻き込まれる）
-	// https://www.nta.go.jp/publication/pamph/koho/kurashi/html/04_3.htm
-	if input.furusatoAmount > 0 {
-		taxableIncome -= (input.furusatoAmount - 2000)
-	}
-
-	// 課税所得金額を1000円未満の端数切り捨て
-	// https://www.nta.go.jp/publication/pamph/koho/kurashi/html/02_1.htm
-	// > 1,000円未満切捨て
-	taxableIncome = truncateTo1000(taxableIncome)
-
-	// 特別所得税を含めた所得税率と控除額
-	rate, deduction := calculateIncomeTaxRate(input)
-
-	incomeTax := max(0, int(float64(taxableIncome)*rate)-deduction)
-
-	incomeTax += int(float64(incomeTax) * specialIncomeTaxRateForReconstruction)
+	incomeTax := incomeTaxBeforeCredit(input)
 
 	// 住宅ローン控除
-	if applyHousingLoanDeduction && input.HousingLoanDeduction > 0 {
+	if applyHousingLoanDeduction {
 		incomeTax = max(0, incomeTax-input.HousingLoanDeduction)
 	}
+
+	// 復興特別所得税（2.1%）は、住宅ローン控除を引いた後の所得税額にかかる
+	// https://www.nta.go.jp/publication/pamph/koho/kurashi/pdf/000.pdf
+	incomeTax += incomeTax * 21 / 1000
 
 	// 100円未満の端数切り捨て
 	// https://www.nta.go.jp/publication/pamph/koho/kurashi/html/01_1.htm
@@ -356,68 +346,111 @@ func (input TaxCalculationInput) IncomeTax(applyHousingLoanDeduction bool) int {
 	return truncateTo100(incomeTax)
 }
 
+// basicDeductionOverBaseline は、所得税の基礎控除のうち48万円を超える額.
+func basicDeductionOverBaseline(input TaxCalculationInput) int {
+	return max(0, incomeTaxBasicDeduction(totalIncome(input))-basicDeductionBaseline)
+}
+
 // housingLoanDeductionForResidentTax は住民税から控除できる住宅ローン控除額.
-// 所得税から控除しきれなかった額を住民税から控除できる（上限あり）.
+// 所得税から控除しきれなかった額を住民税から控除できる（上限あり、地方税法附則第5条の4）.
 // https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/090929.html
 func housingLoanDeductionForResidentTax(input TaxCalculationInput) int {
-	if input.HousingLoanDeduction == 0 {
+	// 所得税から控除しきれない額
+	remainingDeduction := max(0, input.HousingLoanDeduction-incomeTaxBeforeCredit(input))
+
+	// 住民税からの控除上限額は、2021年までの入居（消費税8%か10%）なら所得税の課税総所得金額等の7%（最高136,500円）、
+	// 2022年以降の入居なら5%（最高97,500円）.
+	// 2025年までの入居では、所得税の基礎控除のうち48万円を超える額を課税総所得金額等に足す.
+	limitBase := incomeTaxBase(input)
+	if input.HousingLoanMoveInYear <= 2025 {
+		limitBase += basicDeductionOverBaseline(input)
+	}
+
+	if input.HousingLoanMoveInYear <= 2021 {
+		return min(remainingDeduction, limitBase*7/100, 136_500)
+	}
+
+	return min(remainingDeduction, limitBase*5/100, 97_500)
+}
+
+// residentTaxAdjustmentDeduction は住民税の調整控除（地方税法第37条・第314条の6）.
+// taxableIncome は1,000円未満を切り捨てた住民税の課税所得.
+func residentTaxAdjustmentDeduction(input TaxCalculationInput, taxableIncome int) int {
+	if totalIncome(input) > 25_000_000 {
 		return 0
 	}
 
-	// 所得税額（住宅ローン控除前）
-	incomeTaxBeforeHousing := input.IncomeTax(false)
+	difference := basicDeductionDifference + personalDeductions(input).difference
 
-	// 所得税から控除しきれない額
-	remainingDeduction := max(0, input.HousingLoanDeduction-incomeTaxBeforeHousing)
+	if taxableIncome <= 2_000_000 {
+		return min(difference, taxableIncome) * 5 / 100
+	}
 
-	// 住民税からの控除上限額
-	// 所得税の課税所得金額×7%（最高136,500円）
-	// ※2014年4月以降入居で消費税8%または10%の場合.
-	taxableIncome := taxableIncome(input, incomeTaxType)
-	maxDeduction := min(taxableIncome*7/100, 136_500)
+	return max(difference-(taxableIncome-2_000_000), 50_000) * 5 / 100
+}
 
-	return min(remainingDeduction, maxDeduction)
+// residentTaxAfterAdjustment は、調整控除だけを引いた住民税所得割額.
+// ふるさと納税の特例分の上限（2割）は、住宅ローン控除を引く前のこの額で決まる（地方税法第37条の2・第314条の7）.
+func residentTaxAfterAdjustment(input TaxCalculationInput) int {
+	// 1000円未満の端数切り捨て
+	// https://www.city.tokyo-nakano.lg.jp/kurashi/zeikin/jyuminzei-kazei/jyuminzei-keisanrei.html
+	// > 課税標準額は、所得合計額から所得控除合計額を差し引いた額（1,000円未満切り捨て）です。
+	taxableIncome := truncateTo1000(taxableIncome(input, residentTaxType))
+
+	return taxableIncome*residentTaxRate/taxRateDenominator - residentTaxAdjustmentDeduction(input, taxableIncome)
+}
+
+// furusatoSpecialDeductionRate はふるさと納税の特例分の割合（10万分率、復興特別所得税を反映済み）.
+// 所得税の課税所得ではなく、住民税の課税総所得金額から人的控除差調整額を引いた額で決まる.
+// https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/zeikin/y-shizei/kojin-shiminzei-kenminzei/kojin-shiminzei-shosai/zeigakukoujoR8.html
+//
+//nolint:lll // URLが長いため
+func furusatoSpecialDeductionRate(input TaxCalculationInput) int {
+	adjustment := basicDeductionDifference + personalDeductions(input).difference + basicDeductionOverBaseline(input)
+	base := truncateTo1000(taxableIncome(input, residentTaxType)) - adjustment
+
+	switch {
+	case base < 0:
+		return 90_000
+	case base <= 1_950_000:
+		return 84_895
+	case base <= 3_300_000:
+		return 79_790
+	case base <= 6_950_000:
+		return 69_580
+	case base <= 9_000_000:
+		return 66_517
+	case base <= 18_000_000:
+		return 56_307
+	case base <= 40_000_000:
+		return 49_160
+	default:
+		return 44_055
+	}
+}
+
+// furusatoResidentTaxCredit はふるさと納税による住民税の寄附金税額控除（基本分と特例分）.
+func furusatoResidentTaxCredit(input TaxCalculationInput) int {
+	// 基本分の対象は総所得金額等の30%まで
+	basicTarget := min(input.furusatoAmount, max(0, totalIncome(input))*30/100)
+	basic := max(0, basicTarget-furusatoSelfPayment) * furusatoBasicDeductionPercent / 100
+
+	// 特例分（調整控除後の住民税所得割額の2割が上限）
+	// https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/furusato/mechanism/deduction.html
+	specialTarget := max(0, input.furusatoAmount-furusatoSelfPayment)
+	special := specialTarget * furusatoSpecialDeductionRate(input) / taxRateDenominator
+	specialLimit := residentTaxAfterAdjustment(input) * furusatoSpecialDeductionLimitPercent / 100
+
+	return basic + min(special, specialLimit)
 }
 
 // ResidentTax は住民税所得割額(均等割額は含まない).
 // applyFurusatoDeduction が true の場合、ふるさと納税による控除を適用する.
 func (input TaxCalculationInput) ResidentTax(applyFurusatoDeduction bool) int {
-	// TODO: 調整控除は面倒で計算していません
-	// https://www.city.itabashi.tokyo.jp/tetsuduki/zei/kuminzei/1001751.html
+	residentTax := residentTaxAfterAdjustment(input) - housingLoanDeductionForResidentTax(input)
 
-	// 課税所得
-	taxableIncome := taxableIncome(input, residentTaxType)
-
-	// 住民税の課税標準額
-	// 1000円未満の端数切り捨て
-	// https://www.city.tokyo-nakano.lg.jp/kurashi/zeikin/jyuminzei-kazei/jyuminzei-keisanrei.html
-	// > 課税標準額は、所得合計額から所得控除合計額を差し引いた額（1,000円未満切り捨て）です。
-	taxableIncome = truncateTo1000(taxableIncome)
-
-	// 住民税所得割額
-	residentTax := int(float64(taxableIncome)*residentTaxRate) - residentTaxAdjustmentDeduction
-
-	// 住宅ローン控除（住民税からの控除分）
-	housingDeduction := housingLoanDeductionForResidentTax(input)
-	residentTax -= housingDeduction
-
-	// ふるさと納税の控除
-	// 住民税からの控除をする場合は所得から控除するのではなく、税から控除する
-	//nolint:lll // URLが長いため
-	// https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/zeikin/y-shizei/kojin-shiminzei-kenminzei/kojin-shiminzei-shosai/zeigakukoujo.html
-	//
-	if input.furusatoAmount > 0 && applyFurusatoDeduction {
-		rateWithReconstruction := incomeTaxRateWithReconstruction(input)
-
-		// 基本分
-		basic := int(float64(input.furusatoAmount-2000) * residentTaxRate)
-
-		// 特例分（住民税所得割額の2割が上限）
-		// https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/furusato/mechanism/deduction.html
-		special := int(float64(input.furusatoAmount-2000) * (1.0 - residentTaxRate - rateWithReconstruction))
-		specialLimit := int(float64(residentTax) * furusatoSpecialDeductionLimitRate)
-
-		residentTax -= basic + min(special, specialLimit)
+	if applyFurusatoDeduction {
+		residentTax -= furusatoResidentTaxCredit(input)
 	}
 
 	return truncateTo100(max(0, residentTax))
@@ -440,20 +473,18 @@ func (input TaxCalculationInput) FurusatoDeductionOfResidentTax(furusatoAmount i
 }
 
 // FurusatonozeiLimit はふるさと納税の控除上限額.
+// 住民税の特例分が、調整控除後の所得割額の2割に達する寄附額.
+// https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/furusato/mechanism/deduction.html
 func (input TaxCalculationInput) FurusatonozeiLimit() int {
-	// 所得税率（復興特別所得税含む）
-	rateWithReconstruction := incomeTaxRateWithReconstruction(input)
+	// 所得割額 × 20％ = (X - 2,000円) × 特例分の割合
+	// X = 所得割額 × 20％ / 特例分の割合 + 2,000円
+	return residentTaxAfterAdjustment(input)*furusatoSpecialDeductionLimitPercent*(taxRateDenominator/100)/
+		furusatoSpecialDeductionRate(input) + furusatoSelfPayment
+}
 
-	// 住民税
-	residentTax := input.ResidentTax(false) // 住民税所得割額（ふるさと納税控除なし）
-
-	// ふるさと納税の控除上限額
-	// https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/furusato/mechanism/deduction.html
-	// 住民税特例分からの控除限度額＝個人住民税所得割額の20%
-	// 住民税からの控除（特例分） = （ふるさと納税額 - 2,000円）×（100％ - 10％（基本分） - 所得税の税率）
-	// 個人住民税所得割額 * 20％ = (X-2,000円) * (90％-所得税の税率)
-	// X = 個人住民税所得割額 * 20％ /（90％-所得税の税率）+ 2,000円
-	return int(float64(residentTax)*furusatoSpecialDeductionLimitRate/(1-residentTaxRate-rateWithReconstruction)) + 2000
+// divideRoundingUp は端数を切り上げて割る. n は0以上であること.
+func divideRoundingUp(n, divisor int) int {
+	return (n + divisor - 1) / divisor
 }
 
 // truncateTo1000 は1000円未満を切り捨てる.

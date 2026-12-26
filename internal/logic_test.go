@@ -24,9 +24,9 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				SocialInsurance:   700_000,
 				DeclarationMethod: furusato.NoneDeclaration,
 			},
-			wantLimit:                62_452,
-			wantIncomeTaxDeduction:   6_200,
-			wantResidentTaxDeduction: 54_300,
+			wantLimit:                58_801,
+			wantIncomeTaxDeduction:   2_900,
+			wantResidentTaxDeduction: 53_900,
 		},
 		{
 			name: "年収700万・独身・控除なし",
@@ -35,7 +35,7 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				SocialInsurance:   1_000_000,
 				DeclarationMethod: furusato.NoneDeclaration,
 			},
-			wantLimit:                109_943,
+			wantLimit:                109_916,
 			wantIncomeTaxDeduction:   22_100,
 			wantResidentTaxDeduction: 85_900,
 		},
@@ -49,8 +49,8 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				HousingLoanDeduction: 280_000,
 				DeclarationMethod:    furusato.ElectronicDeclaration,
 			},
-			wantLimit:                196_723,
-			wantIncomeTaxDeduction:   39_800,
+			wantLimit:                196_680,
+			wantIncomeTaxDeduction:   39_900,
 			wantResidentTaxDeduction: 154_900,
 		},
 		{
@@ -61,9 +61,9 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				SpouseDeduction:   true,
 				DeclarationMethod: furusato.NoneDeclaration,
 			},
-			wantLimit:                34_473,
-			wantIncomeTaxDeduction:   1_700,
-			wantResidentTaxDeduction: 30_800,
+			wantLimit:                33_886,
+			wantIncomeTaxDeduction:   1_600,
+			wantResidentTaxDeduction: 30_300,
 		},
 		{
 			name: "年収600万・扶養1人",
@@ -74,7 +74,7 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				DeclarationMethod: furusato.NoneDeclaration,
 			},
 			wantLimit:                70_476,
-			wantIncomeTaxDeduction:   7_000,
+			wantIncomeTaxDeduction:   7_100,
 			wantResidentTaxDeduction: 61_400,
 		},
 		{
@@ -90,9 +90,9 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				LifeInsurancePension: 80_000,
 				DeclarationMethod:    furusato.ElectronicDeclaration,
 			},
-			wantLimit:                559_513,
+			wantLimit:                559_272,
 			wantIncomeTaxDeduction:   188_000,
-			wantResidentTaxDeduction: 369_700,
+			wantResidentTaxDeduction: 369_500,
 		},
 	}
 
@@ -123,8 +123,8 @@ func TestTaxableIncomeWithSpouse(t *testing.T) {
 	withSpouse := withoutSpouse
 	withSpouse.SpouseDeduction = true
 
-	assert.Equal(t, 1_280_000, withoutSpouse.TaxableIncomeForIncomeTax(), "所得税・配偶者控除なし")
-	assert.Equal(t, 900_000, withSpouse.TaxableIncomeForIncomeTax(), "所得税・配偶者控除あり")
+	assert.Equal(t, 1_120_000, withoutSpouse.TaxableIncomeForIncomeTax(), "所得税・配偶者控除なし")
+	assert.Equal(t, 740_000, withSpouse.TaxableIncomeForIncomeTax(), "所得税・配偶者控除あり")
 	assert.Equal(t, 1_730_000, withoutSpouse.TaxableIncomeForResidentTax(), "住民税・配偶者控除なし")
 	assert.Equal(t, 1_400_000, withSpouse.TaxableIncomeForResidentTax(), "住民税・配偶者控除あり")
 }
@@ -140,7 +140,7 @@ func TestFurusatoDeductionOfResidentTaxOverLimit(t *testing.T) {
 		want           int
 	}{
 		{
-			// 所得割額 241,107円 → 特例分の上限 48,221円、基本分 198,000円×10.025% = 19,849円
+			// 所得割額 241,107円 → 特例分の上限 48,221円、基本分 198,000円×10% = 19,800円
 			name: "年収500万・独身・控除なしで20万円寄附",
 			input: furusato.TaxCalculationInput{
 				SalaryIncome:      5_000_000,
@@ -151,7 +151,7 @@ func TestFurusatoDeductionOfResidentTaxOverLimit(t *testing.T) {
 			want:           68_100,
 		},
 		{
-			// 所得割額 677,295円 → 特例分の上限 135,459円、基本分 498,000円×10.025% = 49,924円
+			// 所得割額 677,295円 → 特例分の上限 135,459円、基本分 498,000円×10% = 49,800円
 			name: "年収1000万・独身・各種控除ありで50万円寄附",
 			input: furusato.TaxCalculationInput{
 				SalaryIncome:         10_404_928,
@@ -162,7 +162,7 @@ func TestFurusatoDeductionOfResidentTaxOverLimit(t *testing.T) {
 				DeclarationMethod:    furusato.ElectronicDeclaration,
 			},
 			furusatoAmount: 500_000,
-			want:           185_300,
+			want:           185_200,
 		},
 	}
 
@@ -178,7 +178,7 @@ func TestFurusatoDeductionOfResidentTaxOverLimit(t *testing.T) {
 func TestTaxableIncomeWithDependents(t *testing.T) {
 	t.Parallel()
 
-	// 扶養なしの課税所得は、所得税 2,830,000円、住民税 3,080,000円
+	// 扶養なしの課税所得は、所得税 2,470,000円、住民税 3,080,000円
 	tests := []struct {
 		name            string
 		general         int
@@ -188,15 +188,15 @@ func TestTaxableIncomeWithDependents(t *testing.T) {
 		wantIncomeTax   int
 		wantResidentTax int
 	}{
-		{name: "扶養なし", wantIncomeTax: 2_830_000, wantResidentTax: 3_080_000},
-		{name: "一般1人", general: 1, wantIncomeTax: 2_450_000, wantResidentTax: 2_750_000},
-		{name: "特定1人", specific: 1, wantIncomeTax: 2_200_000, wantResidentTax: 2_630_000},
-		{name: "老人1人", elderly: 1, wantIncomeTax: 2_350_000, wantResidentTax: 2_700_000},
-		{name: "同居老親等1人", cohabiting: 1, wantIncomeTax: 2_250_000, wantResidentTax: 2_630_000},
+		{name: "扶養なし", wantIncomeTax: 2_470_000, wantResidentTax: 3_080_000},
+		{name: "一般1人", general: 1, wantIncomeTax: 2_090_000, wantResidentTax: 2_750_000},
+		{name: "特定1人", specific: 1, wantIncomeTax: 1_840_000, wantResidentTax: 2_630_000},
+		{name: "老人1人", elderly: 1, wantIncomeTax: 1_990_000, wantResidentTax: 2_700_000},
+		{name: "同居老親等1人", cohabiting: 1, wantIncomeTax: 1_890_000, wantResidentTax: 2_630_000},
 		{
 			name:    "一般2人とほかの区分1人ずつ",
 			general: 2, specific: 1, elderly: 1, cohabiting: 1,
-			wantIncomeTax: 380_000, wantResidentTax: 1_140_000,
+			wantIncomeTax: 20_000, wantResidentTax: 1_140_000,
 		},
 	}
 

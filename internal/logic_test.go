@@ -61,9 +61,9 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				SpouseDeduction:   true,
 				DeclarationMethod: furusato.NoneDeclaration,
 			},
-			wantLimit:                33_294,
-			wantIncomeTaxDeduction:   1_600,
-			wantResidentTaxDeduction: 29_700,
+			wantLimit:                34_473,
+			wantIncomeTaxDeduction:   1_700,
+			wantResidentTaxDeduction: 30_800,
 		},
 		{
 			name: "年収600万・扶養1人",
@@ -109,6 +109,24 @@ func TestFurusatonozeiLimit(t *testing.T) {
 			assert.Equal(t, tt.wantResidentTaxDeduction, residentTaxDeduction, "FurusatoDeductionOfResidentTax")
 		})
 	}
+}
+
+// 配偶者控除は所得税で38万円、住民税で33万円.
+func TestTaxableIncomeWithSpouse(t *testing.T) {
+	t.Parallel()
+
+	withoutSpouse := furusato.TaxCalculationInput{
+		SalaryIncome:      4_000_000,
+		SocialInsurance:   600_000,
+		DeclarationMethod: furusato.NoneDeclaration,
+	}
+	withSpouse := withoutSpouse
+	withSpouse.SpouseDeduction = true
+
+	assert.Equal(t, 1_280_000, withoutSpouse.TaxableIncomeForIncomeTax(), "所得税・配偶者控除なし")
+	assert.Equal(t, 900_000, withSpouse.TaxableIncomeForIncomeTax(), "所得税・配偶者控除あり")
+	assert.Equal(t, 1_730_000, withoutSpouse.TaxableIncomeForResidentTax(), "住民税・配偶者控除なし")
+	assert.Equal(t, 1_400_000, withSpouse.TaxableIncomeForResidentTax(), "住民税・配偶者控除あり")
 }
 
 // 限度額を超えて寄附した場合、特例分は住民税所得割額の2割で頭打ちになり、基本分だけが増える.

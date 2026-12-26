@@ -30,15 +30,15 @@ func main() {
 	fmt.Println() // 改行
 
 	// 所得税
-	fmt.Printf("所得税にかかる課税所得: %d円\n", furusato.TaxableIncomeForIncomeTax(input))
-	fmt.Printf("所得税: %d円\n\n", furusato.IncomeTax(input, true))
+	fmt.Printf("所得税にかかる課税所得: %d円\n", input.TaxableIncomeForIncomeTax())
+	fmt.Printf("所得税: %d円\n\n", input.IncomeTax(true))
 
 	// 住民税
-	fmt.Printf("住民税にかかる課税所得: %d円\n", furusato.TaxableIncomeForResidentTax(input))
-	fmt.Printf("住民税所得割額: %d円\n\n", furusato.ResidentTax(input, false))
+	fmt.Printf("住民税にかかる課税所得: %d円\n", input.TaxableIncomeForResidentTax())
+	fmt.Printf("住民税所得割額: %d円\n\n", input.ResidentTax(false))
 
 	// ふるさと納税の控除上限額
-	limit := furusato.FurusatonozeiLimit(input)
+	limit := input.FurusatonozeiLimit()
 	fmt.Printf("ふるさと納税で使える上限額は: %d円\n\n", limit)
 
 	// ふるさと納税の控除額

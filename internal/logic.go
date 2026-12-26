@@ -244,8 +244,14 @@ func taxableIncome(input TaxCalculationInput, taxType taxType) int {
 
 	// 配偶者控除
 	spouseDeduction := 0
+
 	if input.SpouseDeduction {
-		spouseDeduction = 380_000
+		// 一般の控除対象配偶者で、本人の合計所得金額が900万円以下の場合の額
+		if taxType == residentTaxType {
+			spouseDeduction = 330_000
+		} else {
+			spouseDeduction = 380_000
+		}
 	}
 
 	// 地震保険料控除

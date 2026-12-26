@@ -213,6 +213,28 @@ func medicalDeduction(input TaxCalculationInput) int {
 	return max(0, input.MedicalExpenses-threshold)
 }
 
+// dependentDeduction は扶養控除額.
+// 所得税: 一般38万円、特定63万円、老人48万円、同居老親等58万円
+// 住民税: 一般33万円、特定45万円、老人38万円、同居老親等45万円
+// https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1180.htm
+//
+// https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/zeikin/y-shizei/kojin-shiminzei-kenminzei/kojin-shiminzei-shosai/shotokukoujoR8.html
+//
+//nolint:lll // URLが長いため
+func dependentDeduction(input TaxCalculationInput, taxType taxType) int {
+	if taxType == residentTaxType {
+		return input.DependentCount*330_000 +
+			input.SpecificDependentCount*450_000 +
+			input.ElderlyDependentCount*380_000 +
+			input.CohabitingElderlyParentCount*450_000
+	}
+
+	return input.DependentCount*380_000 +
+		input.SpecificDependentCount*630_000 +
+		input.ElderlyDependentCount*480_000 +
+		input.CohabitingElderlyParentCount*580_000
+}
+
 // TaxableIncomeForIncomeTax は所得税にかかる課税所得.
 func (input TaxCalculationInput) TaxableIncomeForIncomeTax() int {
 	return taxableIncome(input, incomeTaxType)
@@ -240,12 +262,18 @@ func taxableIncome(input TaxCalculationInput, taxType taxType) int {
 	blueDeduction := blueDeduction(input.DeclarationMethod, input.BusinessIncome)
 
 	// 扶養控除
-	dependentDeduction := input.DependentCount * 380_000 // TODO 特定扶養親族などの分は別途計算が必要
+	dependentDeduction := dependentDeduction(input, taxType)
 
 	// 配偶者控除
 	spouseDeduction := 0
+
 	if input.SpouseDeduction {
-		spouseDeduction = 380_000
+		// 一般の控除対象配偶者で、本人の合計所得金額が900万円以下の場合の額
+		if taxType == residentTaxType {
+			spouseDeduction = 330_000
+		} else {
+			spouseDeduction = 380_000
+		}
 	}
 
 	// 地震保険料控除

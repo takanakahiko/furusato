@@ -61,9 +61,9 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				SpouseDeduction:   true,
 				DeclarationMethod: furusato.NoneDeclaration,
 			},
-			wantLimit:                33_294,
-			wantIncomeTaxDeduction:   1_600,
-			wantResidentTaxDeduction: 29_700,
+			wantLimit:                34_473,
+			wantIncomeTaxDeduction:   1_700,
+			wantResidentTaxDeduction: 30_800,
 		},
 		{
 			name: "年収600万・扶養1人",
@@ -73,9 +73,9 @@ func TestFurusatonozeiLimit(t *testing.T) {
 				DependentCount:    1,
 				DeclarationMethod: furusato.NoneDeclaration,
 			},
-			wantLimit:                69_222,
-			wantIncomeTaxDeduction:   6_900,
-			wantResidentTaxDeduction: 60_300,
+			wantLimit:                70_476,
+			wantIncomeTaxDeduction:   7_000,
+			wantResidentTaxDeduction: 61_400,
 		},
 		{
 			name: "年収2000万・事業所得あり・各種控除フル",
@@ -109,6 +109,24 @@ func TestFurusatonozeiLimit(t *testing.T) {
 			assert.Equal(t, tt.wantResidentTaxDeduction, residentTaxDeduction, "FurusatoDeductionOfResidentTax")
 		})
 	}
+}
+
+// 配偶者控除は所得税で38万円、住民税で33万円.
+func TestTaxableIncomeWithSpouse(t *testing.T) {
+	t.Parallel()
+
+	withoutSpouse := furusato.TaxCalculationInput{
+		SalaryIncome:      4_000_000,
+		SocialInsurance:   600_000,
+		DeclarationMethod: furusato.NoneDeclaration,
+	}
+	withSpouse := withoutSpouse
+	withSpouse.SpouseDeduction = true
+
+	assert.Equal(t, 1_280_000, withoutSpouse.TaxableIncomeForIncomeTax(), "所得税・配偶者控除なし")
+	assert.Equal(t, 900_000, withSpouse.TaxableIncomeForIncomeTax(), "所得税・配偶者控除あり")
+	assert.Equal(t, 1_730_000, withoutSpouse.TaxableIncomeForResidentTax(), "住民税・配偶者控除なし")
+	assert.Equal(t, 1_400_000, withSpouse.TaxableIncomeForResidentTax(), "住民税・配偶者控除あり")
 }
 
 // 限度額を超えて寄附した場合、特例分は住民税所得割額の2割で頭打ちになり、基本分だけが増える.
@@ -153,6 +171,51 @@ func TestFurusatoDeductionOfResidentTaxOverLimit(t *testing.T) {
 			t.Parallel()
 
 			assert.Equal(t, tt.want, tt.input.FurusatoDeductionOfResidentTax(tt.furusatoAmount))
+		})
+	}
+}
+
+func TestTaxableIncomeWithDependents(t *testing.T) {
+	t.Parallel()
+
+	// 扶養なしの課税所得は、所得税 2,830,000円、住民税 3,080,000円
+	tests := []struct {
+		name            string
+		general         int
+		specific        int
+		elderly         int
+		cohabiting      int
+		wantIncomeTax   int
+		wantResidentTax int
+	}{
+		{name: "扶養なし", wantIncomeTax: 2_830_000, wantResidentTax: 3_080_000},
+		{name: "一般1人", general: 1, wantIncomeTax: 2_450_000, wantResidentTax: 2_750_000},
+		{name: "特定1人", specific: 1, wantIncomeTax: 2_200_000, wantResidentTax: 2_630_000},
+		{name: "老人1人", elderly: 1, wantIncomeTax: 2_350_000, wantResidentTax: 2_700_000},
+		{name: "同居老親等1人", cohabiting: 1, wantIncomeTax: 2_250_000, wantResidentTax: 2_630_000},
+		{
+			name:    "一般2人とほかの区分1人ずつ",
+			general: 2, specific: 1, elderly: 1, cohabiting: 1,
+			wantIncomeTax: 380_000, wantResidentTax: 1_140_000,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			input := furusato.TaxCalculationInput{
+				SalaryIncome:                 6_000_000,
+				SocialInsurance:              850_000,
+				DependentCount:               tt.general,
+				SpecificDependentCount:       tt.specific,
+				ElderlyDependentCount:        tt.elderly,
+				CohabitingElderlyParentCount: tt.cohabiting,
+				DeclarationMethod:            furusato.NoneDeclaration,
+			}
+
+			assert.Equal(t, tt.wantIncomeTax, input.TaxableIncomeForIncomeTax(), "所得税の課税所得")
+			assert.Equal(t, tt.wantResidentTax, input.TaxableIncomeForResidentTax(), "住民税の課税所得")
 		})
 	}
 }

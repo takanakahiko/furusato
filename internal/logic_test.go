@@ -100,7 +100,7 @@ func TestFurusatonozeiLimit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			limit := furusato.FurusatonozeiLimit(tt.input)
+			limit := tt.input.FurusatonozeiLimit()
 			incomeTaxDeduction := tt.input.FurusatoDeductionOfIncomeTax(limit)
 			residentTaxDeduction := tt.input.FurusatoDeductionOfResidentTax(limit)
 

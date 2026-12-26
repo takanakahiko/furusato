@@ -16,6 +16,9 @@ const (
 	// residentTaxAdjustmentDeduction は住民税の調整控除.
 	// TODO: 本来は所得に応じて計算が必要.
 	residentTaxAdjustmentDeduction = 2500
+
+	// furusatoSpecialDeductionLimitRate はふるさと納税の特例分の上限（住民税所得割額に対する割合）.
+	furusatoSpecialDeductionLimitRate = 0.2
 )
 
 // taxType は税区分を表す.
@@ -377,10 +380,16 @@ func (input TaxCalculationInput) ResidentTax(applyFurusatoDeduction bool) int {
 	//
 	if input.furusatoAmount > 0 && applyFurusatoDeduction {
 		rateWithReconstruction := incomeTaxRateWithReconstruction(input)
-		residentTax -= int(float64(input.furusatoAmount-2000) * residentTaxRate)
 
-		// TODO: 限度額を超えた場合のロジックを書いたほうがいい
-		residentTax -= int(float64(input.furusatoAmount-2000) * (1.0 - residentTaxRate - rateWithReconstruction))
+		// 基本分
+		basic := int(float64(input.furusatoAmount-2000) * residentTaxRate)
+
+		// 特例分（住民税所得割額の2割が上限）
+		// https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/furusato/mechanism/deduction.html
+		special := int(float64(input.furusatoAmount-2000) * (1.0 - residentTaxRate - rateWithReconstruction))
+		specialLimit := int(float64(residentTax) * furusatoSpecialDeductionLimitRate)
+
+		residentTax -= basic + min(special, specialLimit)
 	}
 
 	return truncateTo100(max(0, residentTax))
@@ -416,7 +425,7 @@ func (input TaxCalculationInput) FurusatonozeiLimit() int {
 	// 住民税からの控除（特例分） = （ふるさと納税額 - 2,000円）×（100％ - 10％（基本分） - 所得税の税率）
 	// 個人住民税所得割額 * 20％ = (X-2,000円) * (90％-所得税の税率)
 	// X = 個人住民税所得割額 * 20％ /（90％-所得税の税率）+ 2,000円
-	return int(float64(residentTax)*0.2/(1-residentTaxRate-rateWithReconstruction)) + 2000
+	return int(float64(residentTax)*furusatoSpecialDeductionLimitRate/(1-residentTaxRate-rateWithReconstruction)) + 2000
 }
 
 // truncateTo1000 は1000円未満を切り捨てる.

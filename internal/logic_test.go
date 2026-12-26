@@ -110,3 +110,49 @@ func TestFurusatonozeiLimit(t *testing.T) {
 		})
 	}
 }
+
+// 限度額を超えて寄附した場合、特例分は住民税所得割額の2割で頭打ちになり、基本分だけが増える.
+func TestFurusatoDeductionOfResidentTaxOverLimit(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		input          furusato.TaxCalculationInput
+		furusatoAmount int
+		want           int
+	}{
+		{
+			// 所得割額 241,107円 → 特例分の上限 48,221円、基本分 198,000円×10.025% = 19,849円
+			name: "年収500万・独身・控除なしで20万円寄附",
+			input: furusato.TaxCalculationInput{
+				SalaryIncome:      5_000_000,
+				SocialInsurance:   700_000,
+				DeclarationMethod: furusato.NoneDeclaration,
+			},
+			furusatoAmount: 200_000,
+			want:           68_100,
+		},
+		{
+			// 所得割額 677,295円 → 特例分の上限 135,459円、基本分 498,000円×10.025% = 49,924円
+			name: "年収1000万・独身・各種控除ありで50万円寄附",
+			input: furusato.TaxCalculationInput{
+				SalaryIncome:         10_404_928,
+				SocialInsurance:      1_199_515,
+				EarthquakeInsurance:  31_302,
+				LifeInsuranceGeneral: 100_000,
+				HousingLoanDeduction: 280_000,
+				DeclarationMethod:    furusato.ElectronicDeclaration,
+			},
+			furusatoAmount: 500_000,
+			want:           185_300,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, tt.input.FurusatoDeductionOfResidentTax(tt.furusatoAmount))
+		})
+	}
+}

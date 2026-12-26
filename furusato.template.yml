@@ -13,8 +13,12 @@ medicalExpenses: 150000
 # 社会保険料控除
 socialInsurance: 600000
 
-# 扶養親族数(一般の控除対象扶養親族)
-dependentCount: 1
+# 扶養親族数（年齢はその年の12月31日時点。16歳未満は控除の対象外なので数えない）
+# 1人をどれか1つの区分だけに数える
+dependentCount: 1                  # 一般（16歳以上19歳未満、23歳以上70歳未満）
+specificDependentCount: 0          # 特定扶養親族（19歳以上23歳未満）
+elderlyDependentCount: 0           # 老人扶養親族（70歳以上、同居老親等を除く）
+cohabitingElderlyParentCount: 0    # 同居老親等（70歳以上で、同居している本人か配偶者の父母・祖父母など）
 
 # 配偶者控除の適用有無
 spouseDeduction: true

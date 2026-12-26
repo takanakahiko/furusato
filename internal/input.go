@@ -65,8 +65,14 @@ type TaxCalculationInput struct {
 	MedicalExpenses int `yaml:"medicalExpenses"`
 	// SocialInsurance is 社会保険料控除
 	SocialInsurance int `yaml:"socialInsurance"`
-	// DependentCount is 扶養親族数(一般の控除対象扶養親族)
+	// DependentCount is 一般の控除対象扶養親族の数(16歳以上19歳未満、23歳以上70歳未満)
 	DependentCount int `yaml:"dependentCount"`
+	// SpecificDependentCount is 特定扶養親族の数(19歳以上23歳未満)
+	SpecificDependentCount int `yaml:"specificDependentCount"`
+	// ElderlyDependentCount is 老人扶養親族の数(70歳以上、同居老親等を除く)
+	ElderlyDependentCount int `yaml:"elderlyDependentCount"`
+	// CohabitingElderlyParentCount is 同居老親等の数(70歳以上で同居している本人か配偶者の父母・祖父母など)
+	CohabitingElderlyParentCount int `yaml:"cohabitingElderlyParentCount"`
 	// SpouseDeduction is 配偶者控除の適用有無
 	SpouseDeduction bool `yaml:"spouseDeduction"`
 	// EarthquakeInsurance is 地震保険料（控除証明書の証明額）

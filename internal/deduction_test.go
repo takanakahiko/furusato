@@ -259,11 +259,13 @@ func TestSalaryIncome(t *testing.T) {
 		{"調整控除なし", furusato.TaxCalculationInput{SalaryIncome: 9_000_000}, 7_050_000},
 		{
 			"所得金額調整控除",
-			furusato.TaxCalculationInput{SalaryIncome: 9_000_000, HasDependentUnder23: true}, 7_000_000,
+			furusato.TaxCalculationInput{SalaryIncome: 9_000_000, HasDependentUnder23: true},
+			7_000_000,
 		},
 		{
 			"所得金額調整控除の上限",
-			furusato.TaxCalculationInput{SalaryIncome: 12_000_000, HasDependentUnder23: true}, 9_900_000,
+			furusato.TaxCalculationInput{SalaryIncome: 12_000_000, HasDependentUnder23: true},
+			9_900_000,
 		},
 		{
 			"事業の赤字に青色申告特別控除は効かない",
@@ -313,27 +315,32 @@ func TestResidentTaxAdjustmentDeduction(t *testing.T) {
 		{
 			// 課税所得 157万円、差 5万円 → 157,392 - 2,500
 			"200万円以下・基礎控除だけ",
-			furusato.TaxCalculationInput{MiscellaneousIncome: 2_000_000}, 154_800,
+			furusato.TaxCalculationInput{MiscellaneousIncome: 2_000_000},
+			154_800,
 		},
 		{
 			// 課税所得 129万円、差 5+18 = 23万円 → 129,322 - 11,500
 			"200万円以下・特定扶養1人",
-			furusato.TaxCalculationInput{MiscellaneousIncome: 2_170_000, SpecificDependentCount: 1}, 117_800,
+			furusato.TaxCalculationInput{MiscellaneousIncome: 2_170_000, SpecificDependentCount: 1},
+			117_800,
 		},
 		{
 			// 課税所得 206万円、差 5+18 = 23万円 → 206,515 - (23万 - 6万)×5% = 8,500
 			"200万円超・特定扶養1人",
-			furusato.TaxCalculationInput{MiscellaneousIncome: 2_940_000, SpecificDependentCount: 1}, 198_000,
+			furusato.TaxCalculationInput{MiscellaneousIncome: 2_940_000, SpecificDependentCount: 1},
+			198_000,
 		},
 		{
 			// 課税所得 3万円が差より小さい → 3,007 - 1,500
 			"課税所得が差より小さい",
-			furusato.TaxCalculationInput{MiscellaneousIncome: 460_000}, 1_500,
+			furusato.TaxCalculationInput{MiscellaneousIncome: 460_000},
+			1_500,
 		},
 		{
 			// 課税所得 2,600万円 → 2,606,500円から引かない
 			"合計所得2,500万円超は対象外",
-			furusato.TaxCalculationInput{MiscellaneousIncome: 26_000_000}, 2_606_500,
+			furusato.TaxCalculationInput{MiscellaneousIncome: 26_000_000},
+			2_606_500,
 		},
 	}
 
